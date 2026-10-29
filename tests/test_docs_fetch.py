@@ -243,6 +243,33 @@ class DocsFetchTest(unittest.TestCase):
             self.assertEqual(df.main(["--repo", "not-a-repo"]), 3)
             self.assertEqual(df.main(["--url", "x", "--prefix", "C:/Program Files/Git/docs/"]), 3)
 
+    # ── a broken link never takes the run down ──
+    BROKEN = "see http://[::1]:8080/a and [x](http://[oops) and http://h/b"
+
+    def test_broken_ipv6_href_is_skipped(self):
+        self.assertEqual(df._md_links(self.BROKEN, "http://h/"), ["http://[::1]:8080/a", "http://h/b"])
+        p = df._Text("http://h/")
+        p.feed('<a href="http://[oops">x</a> <a href="/ok">y</a>')
+        self.assertIn("<http://h/ok>", "".join(p.out))
+
+    def test_page_exception_becomes_a_failed_page(self):
+        class Boom(df.Fetcher):
+            def page(self, url):
+                raise ValueError("Invalid IPv6 URL")
+        res = Boom.__new__(Boom).safe_page("http://h/x")
+        self.assertEqual((res["status"], res["links"]), ("failed", []))
+        self.assertIn("ValueError", res["error"])
+
+    def test_negative_control_unguarded_join_raises(self):
+        """Proves the check can fail: with the plain urljoin the same input raises."""
+        guarded = df._join
+        df._join = urllib.parse.urljoin
+        try:
+            with self.assertRaises(ValueError):
+                df._md_links(self.BROKEN, "http://h/")
+        finally:
+            df._join = guarded
+
     # ── negative controls: break one behavior, the same check must catch it ──
     def test_negative_control_no_retry(self):
         class NoRetry(df.Fetcher):

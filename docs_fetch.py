@@ -211,6 +211,14 @@ class Fetcher:
         with ThreadPoolExecutor(max_workers=min(self.connections, len(items))) as ex:
             return list(ex.map(fn, items))
 
+    def safe_page(self, url):
+        """page() that never takes the batch down: an exception on ONE page (bad URL, parser)
+        becomes a failure of that page, with the error in the index."""
+        try:
+            return self.page(url)
+        except Exception as e:  # noqa: BLE001 - recorded in the index and the summary line
+            return {"url": url, "status": "failed", "error": ("%s: %s" % (type(e).__name__, e))[:160], "links": []}
+
     # ── one page: .md when the site offers it, otherwise cleaned HTML ──
     def page(self, url):
         if not self.allowed(url):
@@ -363,8 +371,9 @@ class _Text(HTMLParser):
             self.out.append("\n")
         elif t == "a" and self.href:
             h, self.href = self.href.strip(), None
-            if h and not h.startswith(("#", "javascript:", "mailto:", "tel:")):
-                self.out.append(" <%s> " % urllib.parse.urljoin(self.base, h))
+            j = _join(self.base, h) if h and not h.startswith(("#", "javascript:", "mailto:", "tel:")) else None
+            if j:
+                self.out.append(" <%s> " % j)
         elif not self.pre:
             self.out.append(" ")
 
@@ -451,8 +460,18 @@ def _from_html(url, r, source):
 def _md_links(t, base):
     found = re.findall(r"\]\(\s*<?([^)\s>]+)", t)
     found += re.findall(r"<(https?://[^>\s]+)>", t)
-    found += re.findall(r"(?<![(<\"'=])\bhttps?://[^\s)<>\]\"'`]+", t)
+    found += re.findall(r"(?<![(<\"'=])\bhttps?://(?:\[[0-9A-Fa-f:.]+\][^\s)<>\]\"'`]*|[^\s)<>\]\"'`]+)", t)
     return _resolve(found, base)
+
+
+def _join(base, h):
+    """urljoin that never takes the run down. A truncated IPv6 link such as `http://[::1` makes
+    urljoin raise ValueError ("Invalid IPv6 URL"); raised inside a worker it used to kill the whole
+    run with a traceback and nothing written, because of ONE link on ONE page. Now it is skipped."""
+    try:
+        return urllib.parse.urljoin(base, h)
+    except ValueError:
+        return None
 
 
 def _html_links(raw, base):
@@ -465,7 +484,8 @@ def _resolve(hrefs, base):
         h = htmllib.unescape(h.strip()).rstrip(".,;:")
         if not h or h.startswith(("#", "javascript:", "mailto:", "tel:", "data:")):
             continue
-        u = urllib.parse.urldefrag(urllib.parse.urljoin(base, h))[0]
+        j = _join(base, h)
+        u = urllib.parse.urldefrag(j)[0] if j else ""
         if u.startswith(("http://", "https://")):
             out.append(u)
     return list(dict.fromkeys(out))
@@ -674,7 +694,7 @@ def crawl(b, seeds, scopes, depth, max_pages, lastmod):
     level, everything = list(dict.fromkeys(seeds)), []
     for d in range(depth + 1):
         b.prepare_robots(level)
-        results = b.pool_map(b.page, level)
+        results = b.pool_map(b.safe_page, level)
         nxt = []
         for res in results:
             res["depth"] = d
