@@ -13,6 +13,28 @@ python docs_fetch.py --repo owner/name
 
 Then tell the agent: *"read docs_fetch/example.com_2026-10-06/all.md before you answer"*.
 
+## Example
+
+The English Claude Code docs, fetched on 23 Nov 2026 from a home connection:
+
+```sh
+MSYS_NO_PATHCONV=1 python docs_fetch.py --url https://code.claude.com/docs/en/overview --prefix /docs/en/
+```
+
+```
+  discovery: /docs/llms.txt (216 URLs, 205 under prefix /docs/en/)
+206 pages, 0 failed, 10,798,600 chars, 5.8 seconds
+```
+
+| run | connections | pages | failed | time |
+|---|---|---|---|---|
+| 1 | 8 (default) | 206 | 0 | 5.8 s |
+| 2 | 8 (default) | 206 | 0 | 6.0 s |
+| 3 | 1 (`--connections 1`) | 206 | 0 | 38.6 s |
+
+`llms.txt` gave the page list, so nothing was crawled. The agent then reads one local `all.md`
+instead of making ~200 separate web fetches.
+
 ## How it finds the pages
 
 1. **`llms.txt`** in the URL's folder or any parent folder. If there is none, **`llms-full.txt`**.
