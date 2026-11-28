@@ -99,6 +99,8 @@ code and summary line, front matter, the banner cleanup, HTML cleanup, crawl dep
 sitemap `lastmod`, `Accept: text/markdown`, repo mode and usage errors. Three negative controls
 turn off retry, parallelism and robots.txt, and confirm the same checks catch it.
 
+Written up in Portuguese for Brazilian developers: [Claude Code field guide (PT-BR)](https://guia.agrodocai.com.br/).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
